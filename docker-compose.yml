@@ -1,0 +1,19 @@
+services:
+  quotation-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: quotation_db
+      POSTGRES_USER: quotation_user
+      POSTGRES_PASSWORD: quotation_password
+    ports: ["55435:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U quotation_user -d quotation_db"], interval: 5s, timeout: 5s, retries: 10 }
+  quotation-service:
+    build: .
+    depends_on: { quotation-postgres: { condition: service_healthy } }
+    environment:
+      SERVER_PORT: 8085
+      DB_URL: jdbc:postgresql://quotation-postgres:5432/quotation_db
+      DB_USERNAME: quotation_user
+      DB_PASSWORD: quotation_password
+      DB_DRIVER: org.postgresql.Driver
+    ports: ["8085:8085"]
