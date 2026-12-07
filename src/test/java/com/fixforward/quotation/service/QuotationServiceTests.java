@@ -12,7 +12,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fixforward.quotation.api.*;
 import com.fixforward.quotation.domain.*;
 import com.fixforward.quotation.repo.QuotationRepository;
@@ -27,7 +26,7 @@ class QuotationServiceTests {
     void setUp() {
         repository = mock(QuotationRepository.class);
         aiClient = mock(QuotationAiClient.class);
-        service = new QuotationService(repository, aiClient, new ObjectMapper());
+        service = new QuotationService(repository, aiClient);
         when(repository.save(any(Quotation.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
