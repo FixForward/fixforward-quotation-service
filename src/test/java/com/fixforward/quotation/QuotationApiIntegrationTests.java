@@ -21,7 +21,7 @@ import com.fixforward.quotation.api.QuotationAnalysisResponse;
 import com.fixforward.quotation.service.QuotationAiClient;
 import com.fixforward.quotation.service.QuotationAiServiceException;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc
 class QuotationApiIntegrationTests {
 
