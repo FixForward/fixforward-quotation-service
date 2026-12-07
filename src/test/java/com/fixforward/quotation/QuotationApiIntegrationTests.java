@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.fixforward.quotation.api.QuotationAnalysisResponse;
 import com.fixforward.quotation.service.QuotationAiClient;
+import com.fixforward.quotation.service.QuotationAiServiceException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -81,7 +82,7 @@ class QuotationApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.aiAnalysis").value(org.hamcrest.Matchers.containsString("Summary")));
 
-        when(aiClient.analyze(any())).thenThrow(new RuntimeException("upstream unavailable"));
+        when(aiClient.analyze(any())).thenThrow(new QuotationAiServiceException("upstream unavailable"));
         mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis"))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("AI quotation analysis is currently unavailable."));
