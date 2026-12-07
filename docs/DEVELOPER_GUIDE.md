@@ -21,6 +21,8 @@ mvn spring-boot:run
 Invoke-RestMethod http://localhost:8085/actuator/health
 ```
 
+For real AI quotation analysis, configure `AI_SERVICE_BASE_URL` (default `http://localhost:8084`) and `AI_SERVICE_SHARED_TOKEN` on the Quotation Service. The same development token must be configured as `fixforward.security.service-token` in AI Service. This shared-token flow is for local development only; it is not production OAuth2. The AI Service must be running for `POST /api/v1/quotations/{id}/analysis` to succeed.
+
 For PostgreSQL and Docker:
 
 ```powershell
@@ -65,7 +67,7 @@ GitHub Actions runs Maven verification on every push and pull request. Never com
 
 ## Postman verification
 
-Set `baseUrl` to `http://localhost:8085`, import the collection, select the local environment, and run health, create, retrieve, analysis, status, accept and comparison in that order. Use IDs returned by create for later requests.
+Import `postman/Quotation-Service.postman_collection.json` and `postman/Quotation-Service.local.postman_environment.json`, select the local environment, and run the requests in collection order. The collection covers health, two quotation submissions, comparison, retrieval, AI analysis, status changes, acceptance exclusivity, invalid input (400), and unknown quotation (404). The AI analysis request requires the AI Service to be running and its development shared token to be configured on Quotation Service. The collection does not test production OAuth2.
 
 ## Troubleshooting
 

@@ -16,4 +16,8 @@ services:
       DB_USERNAME: quotation_user
       DB_PASSWORD: quotation_password
       DB_DRIVER: org.postgresql.Driver
+      AI_SERVICE_BASE_URL: ${AI_SERVICE_BASE_URL:-http://host.docker.internal:8084}
+      AI_SERVICE_SHARED_TOKEN: ${AI_SERVICE_SHARED_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports: ["8085:8085"]
