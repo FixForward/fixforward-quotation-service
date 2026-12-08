@@ -56,7 +56,7 @@ class QuotationApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
 
-        mvc.perform(get("/api/v1/quotations/" + firstId))
+        mvc.perform(get("/api/v1/quotations/" + firstId).with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
     }
@@ -85,7 +85,7 @@ class QuotationApiIntegrationTests {
                 .andExpect(jsonPath("$.aiAnalysis").value(org.hamcrest.Matchers.containsString("Summary")));
 
         when(aiClient.analyze(any())).thenThrow(new QuotationAiServiceException("upstream unavailable"));
-        mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis"))
+        mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis").with(authenticated()))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("AI quotation analysis is currently unavailable."));
     }
