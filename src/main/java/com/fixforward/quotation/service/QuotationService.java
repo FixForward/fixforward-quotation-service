@@ -114,9 +114,12 @@ public class QuotationService {
         if (quotation.getStatus() != QuotationStatus.SUBMITTED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a submitted quotation can be accepted");
         }
-        requestQuotes.stream()
-                .filter(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.ACCEPTED)
-                .forEach(other -> other.setStatus(QuotationStatus.REJECTED));
+        boolean anotherQuotationAlreadyAccepted = requestQuotes.stream()
+                .anyMatch(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.ACCEPTED);
+        if (anotherQuotationAlreadyAccepted) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Another quotation has already been accepted for this repair request");
+        }
         quotation.setStatus(QuotationStatus.ACCEPTED);
         Quotation saved = repo.save(quotation);
 
