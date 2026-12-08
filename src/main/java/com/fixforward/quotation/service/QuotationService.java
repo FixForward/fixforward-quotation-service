@@ -3,8 +3,11 @@ package com.fixforward.quotation.service;
 import com.fixforward.quotation.api.*;
 import com.fixforward.quotation.domain.*;
 import com.fixforward.quotation.repo.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.math.*;
 import java.util.*;
 
@@ -12,16 +15,33 @@ import java.util.*;
 public class QuotationService {
     private final QuotationRepository repo;
     private final QuotationAiClient aiClient;
+    private final QuotationInternalServiceClient internalClient;
 
-    public QuotationService(QuotationRepository repo, QuotationAiClient aiClient) {
+    public QuotationService(
+            QuotationRepository repo,
+            QuotationAiClient aiClient,
+            QuotationInternalServiceClient internalClient) {
         this.repo = repo;
         this.aiClient = aiClient;
+        this.internalClient = internalClient;
     }
 
     @Transactional
-    public QuotationResponses.Detail create(QuotationRequests.Create request) {
-        Quotation quotation = new Quotation(request.repairRequestId(), request.providerId(),
-                request.customerId(), request.currency() == null ? "EUR" : request.currency());
+    public QuotationResponses.Detail create(QuotationRequests.Create request, UUID authenticatedProviderId) {
+        if (authenticatedProviderId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Provider identity is missing");
+        }
+        var repairRequest = internalClient.getReadyRepairRequest(request.repairRequestId());
+        if (repairRequest == null || !request.repairRequestId().equals(repairRequest.repairRequestId())
+                || repairRequest.customerId() == null
+                || !"READY_FOR_MATCHING".equals(repairRequest.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Repair request is not ready or its authoritative owner could not be verified");
+        }
+        internalClient.requireMatchedProvider(request.repairRequestId(), authenticatedProviderId);
+
+        Quotation quotation = new Quotation(request.repairRequestId(), authenticatedProviderId,
+                repairRequest.customerId(), request.currency() == null ? "EUR" : request.currency());
         for (var item : request.items()) {
             quotation.addItem(new QuotationItem(item.kind(), item.description(), item.quantity(), item.unitPrice()));
         }
@@ -40,39 +60,59 @@ public class QuotationService {
     }
 
     @Transactional(readOnly = true)
-    public QuotationResponses.Detail get(UUID id) {
-        return repo.findById(id).map(QuotationResponses.Detail::of)
-                .orElseThrow(() -> new NoSuchElementException("Quotation not found"));
+    public QuotationResponses.Detail get(UUID id, UUID userId, boolean customer) {
+        Quotation quotation = find(id);
+        assertOwner(quotation, userId, customer);
+        return QuotationResponses.Detail.of(quotation);
     }
 
     @Transactional(readOnly = true)
-    public List<QuotationResponses.Detail> forRequest(UUID id) {
+    public List<QuotationResponses.Detail> forRequest(UUID id, UUID authenticatedCustomerId) {
+        var context = internalClient.getReadyRepairRequest(id);
+        if (context == null || !id.equals(context.repairRequestId())
+                || !authenticatedCustomerId.equals(context.customerId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Repair request not found");
+        }
         return repo.findByRepairRequestId(id).stream().map(QuotationResponses.Detail::of).toList();
     }
 
     @Transactional
-    public QuotationResponses.Detail status(UUID id, QuotationStatus status) {
-        Quotation quotation = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Quotation not found"));
-        if (status == QuotationStatus.ACCEPTED) {
-            repo.findByRepairRequestId(quotation.getRepairRequestId()).stream()
-                    .filter(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.ACCEPTED)
-                    .forEach(other -> other.setStatus(QuotationStatus.REJECTED));
+    public QuotationResponses.Detail providerStatus(UUID id, QuotationStatus status, UUID providerId) {
+        Quotation quotation = find(id);
+        assertOwner(quotation, providerId, false);
+        if (status != QuotationStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Providers may only cancel their own quotation; acceptance is customer-controlled");
+        }
+        if (quotation.getStatus() != QuotationStatus.SUBMITTED
+                && quotation.getStatus() != QuotationStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Quotation cannot be cancelled from its current status");
         }
         quotation.setStatus(status);
         return QuotationResponses.Detail.of(repo.save(quotation));
     }
 
     @Transactional
-    public QuotationResponses.Detail analysis(UUID id) {
-        Quotation quotation = repo.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Quotation not found"));
+    public QuotationResponses.Detail accept(UUID id, UUID customerId) {
+        Quotation quotation = find(id);
+        assertOwner(quotation, customerId, true);
+        if (quotation.getStatus() != QuotationStatus.SUBMITTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a submitted quotation can be accepted");
+        }
+        repo.findByRepairRequestId(quotation.getRepairRequestId()).stream()
+                .filter(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.ACCEPTED)
+                .forEach(other -> other.setStatus(QuotationStatus.REJECTED));
+        quotation.setStatus(QuotationStatus.ACCEPTED);
+        return QuotationResponses.Detail.of(repo.save(quotation));
+    }
+
+    @Transactional
+    public QuotationResponses.Detail analysis(UUID id, UUID customerId) {
+        Quotation quotation = find(id);
+        assertOwner(quotation, customerId, true);
         QuotationAnalysisRequest request = new QuotationAnalysisRequest(
-                quotation.getId(),
-                quotation.getRepairRequestId(),
-                quotation.getCurrency(),
-                quotation.getSubtotal(),
-                quotation.getTax(),
-                quotation.getTotal(),
+                quotation.getId(), quotation.getRepairRequestId(), quotation.getCurrency(),
+                quotation.getSubtotal(), quotation.getTax(), quotation.getTotal(),
                 quotation.getItems().stream()
                         .map(item -> new QuotationAnalysisRequest.Item(
                                 item.getKind(), item.getDescription(), item.getQuantity(),
@@ -81,6 +121,19 @@ public class QuotationService {
         QuotationAnalysisResponse analysis = aiClient.analyze(request);
         quotation.setAiAnalysis(toJson(analysis));
         return QuotationResponses.Detail.of(repo.save(quotation));
+    }
+
+    private Quotation find(UUID id) {
+        return repo.findById(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Quotation not found"));
+    }
+
+    private void assertOwner(Quotation quotation, UUID userId, boolean customer) {
+        if (userId == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated identity is missing");
+        boolean owns = customer
+                ? userId.equals(quotation.getCustomerId())
+                : userId.equals(quotation.getProviderId());
+        if (!owns) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quotation not found");
     }
 
     private String toJson(QuotationAnalysisResponse analysis) {
@@ -97,7 +150,8 @@ public class QuotationService {
 
     private String jsonArray(List<String> values) {
         if (values == null || values.isEmpty()) return "[]";
-        return values.stream().map(this::jsonString).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        return values.stream().map(this::jsonString)
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }
 
     private String jsonString(String value) {
