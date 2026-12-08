@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b0e7b49d-77b2-4ac9-bf5d-6f2dcb72f510",
     "name": "FixForward Quotation Service API",
-    "description": "K5.14 API verification. Run requests in order. AI analysis requires the AI Service and its development-only shared token to be configured on Quotation Service. This collection does not test production OAuth2.",
+    "description": "K5.14 API verification. Use distinct Identity-issued provider and customer access tokens. Provider IDs and customer IDs are never accepted from the request body. Submission additionally requires the repair request to be READY_FOR_MATCHING and the provider to be in the persisted Matching result. AI analysis requires AI Service configuration.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -15,23 +15,23 @@
       "value": "11111111-1111-4111-8111-111111111111"
     },
     {
-      "key": "customerId",
-      "value": "33333333-3333-4333-8333-333333333333"
-    },
-    {
-      "key": "providerId",
-      "value": "22222222-2222-4222-8222-222222222222"
-    },
-    {
-      "key": "secondProviderId",
-      "value": "44444444-4444-4444-8444-444444444444"
-    },
-    {
       "key": "quotationId",
       "value": ""
     },
     {
       "key": "secondQuotationId",
+      "value": ""
+    },
+    {
+      "key": "customerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "providerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "secondProviderAccessToken",
       "value": ""
     }
   ],
@@ -67,7 +67,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"repairRequestId\": \"{{repairRequestId}}\",\n  \"providerId\": \"{{providerId}}\",\n  \"customerId\": \"{{customerId}}\",\n  \"currency\": \"EUR\",\n  \"items\": [\n    {\n      \"kind\": \"PART\",\n      \"description\": \"Replacement pump\",\n      \"quantity\": 1,\n      \"unitPrice\": 120\n    },\n    {\n      \"kind\": \"LABOUR\",\n      \"description\": \"Installation\",\n      \"quantity\": 1,\n      \"unitPrice\": 45\n    }\n  ]\n}",
+          "raw": "{\n  \"repairRequestId\": \"{{repairRequestId}}\",\n  \"currency\": \"EUR\",\n  \"items\": [\n    {\n      \"kind\": \"PART\",\n      \"description\": \"Replacement pump\",\n      \"quantity\": 1,\n      \"unitPrice\": 120\n    },\n    {\n      \"kind\": \"LABOUR\",\n      \"description\": \"Installation\",\n      \"quantity\": 1,\n      \"unitPrice\": 45\n    }\n  ]\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -86,7 +86,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{providerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Create quotation - provider B",
@@ -100,7 +110,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"repairRequestId\": \"{{repairRequestId}}\",\n  \"providerId\": \"{{secondProviderId}}\",\n  \"customerId\": \"{{customerId}}\",\n  \"currency\": \"EUR\",\n  \"items\": [\n    {\n      \"kind\": \"PART\",\n      \"description\": \"Replacement pump\",\n      \"quantity\": 1,\n      \"unitPrice\": 130\n    },\n    {\n      \"kind\": \"LABOUR\",\n      \"description\": \"Installation\",\n      \"quantity\": 1,\n      \"unitPrice\": 40\n    }\n  ]\n}",
+          "raw": "{\n  \"repairRequestId\": \"{{repairRequestId}}\",\n  \"currency\": \"EUR\",\n  \"items\": [\n    {\n      \"kind\": \"PART\",\n      \"description\": \"Replacement pump\",\n      \"quantity\": 1,\n      \"unitPrice\": 130\n    },\n    {\n      \"kind\": \"LABOUR\",\n      \"description\": \"Installation\",\n      \"quantity\": 1,\n      \"unitPrice\": 40\n    }\n  ]\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -119,7 +129,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{secondProviderAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Compare quotations",
@@ -138,7 +158,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Retrieve first quotation",
@@ -157,7 +187,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "AI analysis - first quotation",
@@ -176,40 +216,17 @@
             ]
           }
         }
-      ]
-    },
-    {
-      "name": "Set first quotation REJECTED",
-      "request": {
-        "method": "PATCH",
-        "header": [
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
           }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"REJECTED\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": "{{baseUrl}}/api/v1/quotations/{{quotationId}}/status"
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Status changed to REJECTED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('REJECTED'); });"
-            ]
-          }
-        }
-      ]
+        ]
+      }
     },
     {
       "name": "Accept first quotation",
@@ -228,7 +245,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Accept second quotation",
@@ -247,7 +274,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Verify first quotation displaced",
@@ -266,7 +303,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "Negative - invalid quotation request",
@@ -318,7 +365,17 @@
             ]
           }
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customerAccessToken}}",
+            "type": "string"
+          }
+        ]
+      }
     }
   ]
 }
