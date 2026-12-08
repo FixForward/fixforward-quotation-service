@@ -79,6 +79,9 @@ class QuotationApiIntegrationTests {
         mvc.perform(get("/api/v1/quotations/" + firstId).with(customer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
+        mvc.perform(get("/api/v1/quotations/" + secondId).with(customer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
         org.junit.jupiter.api.Assertions.assertEquals(1, outboxRepository.countByAggregateId(UUID.fromString(firstId)));
     }
 
