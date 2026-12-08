@@ -28,7 +28,7 @@ import com.fixforward.quotation.service.QuotationAiClient;
 import com.fixforward.quotation.service.QuotationAiServiceException;
 import com.fixforward.quotation.service.QuotationInternalServiceClient;
 
-@SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop", "JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="})
 @AutoConfigureMockMvc
 class QuotationApiIntegrationTests {
     private static final UUID CUSTOMER_ID = UUID.fromString("66666666-6666-4666-8666-666666666666");
