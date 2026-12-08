@@ -13,6 +13,8 @@ import java.util.UUID;
 public interface QuotationRepository extends JpaRepository<Quotation, UUID> {
     List<Quotation> findByRepairRequestId(UUID id);
     List<Quotation> findByCustomerId(UUID id);
+    @Query("select q.repairRequestId from Quotation q where q.id = :id")
+    java.util.Optional<UUID> findRepairRequestIdById(@Param("id") UUID id);
 
     /**
      * Serializes competing acceptance operations for the same repair request.
