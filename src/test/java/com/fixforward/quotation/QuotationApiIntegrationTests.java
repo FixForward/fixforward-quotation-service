@@ -121,7 +121,7 @@ class QuotationApiIntegrationTests {
     void customerCannotReadOrAcceptAnotherCustomersQuotation() throws Exception {
         String quotationId = createQuotation("88888888-8888-4888-8888-888888888888", PROVIDER_ONE);
         RequestPostProcessor otherCustomer = SecurityMockMvcRequestPostProcessors.jwt()
-                .jwt(jwt -> jwt.claim("userId", UUID.randomUUID().toString()))
+                .jwt(jwt -> jwt.claim("userId", UUID.randomUUID().toString()).claim("roles", List.of("ROLE_CUSTOMER")) )
                 .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
         mvc.perform(get("/api/v1/quotations/" + quotationId).with(otherCustomer))
                 .andExpect(status().isNotFound());
@@ -153,13 +153,13 @@ class QuotationApiIntegrationTests {
 
     private static RequestPostProcessor customer() {
         return SecurityMockMvcRequestPostProcessors.jwt()
-                .jwt(jwt -> jwt.claim("userId", CUSTOMER_ID.toString()))
+                .jwt(jwt -> jwt.claim("userId", CUSTOMER_ID.toString()).claim("roles", List.of("ROLE_CUSTOMER")) )
                 .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }
 
     private static RequestPostProcessor provider(UUID providerId) {
         return SecurityMockMvcRequestPostProcessors.jwt()
-                .jwt(jwt -> jwt.claim("userId", providerId.toString()))
+                .jwt(jwt -> jwt.claim("userId", providerId.toString()).claim("roles", List.of("ROLE_PROVIDER")) )
                 .authorities(new SimpleGrantedAuthority("ROLE_PROVIDER"));
     }
 }
