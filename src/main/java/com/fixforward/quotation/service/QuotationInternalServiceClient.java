@@ -29,11 +29,11 @@ public class QuotationInternalServiceClient {
 
     public QuotationInternalServiceClient(
             RestClient.Builder builder,
-            @Value("${IDENTITY_TOKEN_URI:http://localhost:8080/oauth2/token}") String tokenUri,
-            @Value("${QUOTATION_OAUTH2_CLIENT_ID:}") String clientId,
-            @Value("${QUOTATION_OAUTH2_CLIENT_SECRET:}") String clientSecret,
-            @Value("${REPAIR_REQUEST_SERVICE_URL:http://localhost:8081}") String repairRequestBaseUrl,
-            @Value("${MATCHING_SERVICE_URL:http://localhost:8086}") String matchingBaseUrl) {
+            @Value("${identity.token-uri:http://localhost:8080/oauth2/token}") String tokenUri,
+            @Value("${quotation.oauth2.client-id:}") String clientId,
+            @Value("${quotation.oauth2.client-secret:}") String clientSecret,
+            @Value("${quotation.repair-request.base-url:http://localhost:8081}") String repairRequestBaseUrl,
+            @Value("${quotation.matching.base-url:http://localhost:8086}") String matchingBaseUrl) {
         this.http = builder.build();
         this.tokenUri = tokenUri;
         this.clientId = clientId;
