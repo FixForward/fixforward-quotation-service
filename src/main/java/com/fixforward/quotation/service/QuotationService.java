@@ -26,7 +26,6 @@ public class QuotationService {
         this.internalClient = internalClient;
     }
 
-    @Transactional
     public QuotationResponses.Detail create(QuotationRequests.Create request, UUID authenticatedProviderId) {
         if (authenticatedProviderId == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Provider identity is missing");
