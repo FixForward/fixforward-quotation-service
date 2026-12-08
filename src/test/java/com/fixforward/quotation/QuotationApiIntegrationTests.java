@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,7 +23,6 @@ import com.fixforward.quotation.api.QuotationAnalysisResponse;
 import com.fixforward.quotation.service.QuotationAiClient;
 import com.fixforward.quotation.service.QuotationAiServiceException;
 
-@WithMockUser(authorities = {"ROLE_PROVIDER", "ROLE_CUSTOMER"})
 @SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc
 class QuotationApiIntegrationTests {
@@ -37,22 +37,22 @@ class QuotationApiIntegrationTests {
         String firstId = createQuotation(repairId, "22222222-2222-4222-8222-222222222222");
         String secondId = createQuotation(repairId, "33333333-3333-4333-8333-333333333333");
 
-        mvc.perform(get("/api/v1/quotations/" + firstId))
+        mvc.perform(get("/api/v1/quotations/" + firstId).with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.subtotal").value(165.0))
                 .andExpect(jsonPath("$.tax").value(33.0))
                 .andExpect(jsonPath("$.total").value(198.0))
                 .andExpect(jsonPath("$.items.length()").value(2));
 
-        mvc.perform(get("/api/v1/quotations").param("repairRequestId", repairId))
+        mvc.perform(get("/api/v1/quotations").param("repairRequestId", repairId).with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
 
-        mvc.perform(post("/api/v1/quotations/" + firstId + "/accept"))
+        mvc.perform(post("/api/v1/quotations/" + firstId + "/accept").with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
 
-        mvc.perform(post("/api/v1/quotations/" + secondId + "/accept"))
+        mvc.perform(post("/api/v1/quotations/" + secondId + "/accept").with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
 
@@ -63,12 +63,12 @@ class QuotationApiIntegrationTests {
 
     @Test
     void rejectsInvalidCreateRequestAndReturnsNotFoundForUnknownQuotation() throws Exception {
-        mvc.perform(post("/api/v1/quotations")
+        mvc.perform(post("/api/v1/quotations").with(authenticated())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currency\":\"EURO\",\"items\":[]}"))
                 .andExpect(status().isBadRequest());
 
-        mvc.perform(get("/api/v1/quotations/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+        mvc.perform(get("/api/v1/quotations/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").with(authenticated()))
                 .andExpect(status().isNotFound());
     }
 
@@ -80,7 +80,7 @@ class QuotationApiIntegrationTests {
                 "Summary", "Price assessment", "Value assessment", List.of(),
                 List.of("Confirm warranty"), "Ask provider", "Advisory only"));
 
-        mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis"))
+        mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis").with(authenticated()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.aiAnalysis").value(org.hamcrest.Matchers.containsString("Summary")));
 
@@ -88,6 +88,12 @@ class QuotationApiIntegrationTests {
         mvc.perform(post("/api/v1/quotations/" + quotationId + "/analysis"))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("AI quotation analysis is currently unavailable."));
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor authenticated() {
+        return SecurityMockMvcRequestPostProcessors.jwt().authorities(
+                new SimpleGrantedAuthority("ROLE_PROVIDER"),
+                new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }
 
     private String createQuotation(String repairId, String providerId) throws Exception {
@@ -103,7 +109,7 @@ class QuotationApiIntegrationTests {
                   ]
                 }
                 """.formatted(repairId, providerId);
-        String response = mvc.perform(post("/api/v1/quotations")
+        String response = mvc.perform(post("/api/v1/quotations").with(authenticated())
                 .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.total").value(198.0))
