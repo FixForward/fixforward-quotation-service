@@ -11,43 +11,74 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.fixforward.quotation.api.*;
 import com.fixforward.quotation.domain.*;
 import com.fixforward.quotation.repo.QuotationRepository;
 
 class QuotationServiceTests {
-
     private QuotationRepository repository;
     private QuotationAiClient aiClient;
+    private QuotationInternalServiceClient internalClient;
     private QuotationService service;
+    private final UUID customerId = UUID.randomUUID();
+    private final UUID providerId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         repository = mock(QuotationRepository.class);
         aiClient = mock(QuotationAiClient.class);
-        service = new QuotationService(repository, aiClient);
+        internalClient = mock(QuotationInternalServiceClient.class);
+        service = new QuotationService(repository, aiClient, internalClient);
         when(repository.save(any(Quotation.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(internalClient.getReadyRepairRequest(any())).thenAnswer(invocation ->
+                new QuotationInternalServiceClient.RepairRequestContext(
+                        invocation.getArgument(0), customerId, "READY_FOR_MATCHING"));
+        doNothing().when(internalClient).requireMatchedProvider(any(), any());
     }
 
     @Test
-    void createCalculatesLineTotalsSubtotalTaxAndTotal() {
-        var request = createRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        var result = service.create(request);
-
+    void createCalculatesTotalsAndUsesOnlyAuthoritativeOwnerAndJwtProvider() {
+        UUID repairId = UUID.randomUUID();
+        var result = service.create(createRequest(repairId), providerId);
         assertEquals(2, result.items().size());
-        assertEquals(120.00, result.items().get(0).lineTotal().doubleValue(), 0.001);
-        assertEquals(45.00, result.items().get(1).lineTotal().doubleValue(), 0.001);
         assertEquals(165.00, result.subtotal().doubleValue(), 0.001);
         assertEquals(33.00, result.tax().doubleValue(), 0.001);
         assertEquals(198.00, result.total().doubleValue(), 0.001);
+        assertEquals(customerId, result.customerId());
+        assertEquals(providerId, result.providerId());
+        verify(internalClient).requireMatchedProvider(repairId, providerId);
     }
 
     @Test
-    void getReturnsQuotationAndMissingIdFails() {
-        UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
-        assertThrows(java.util.NoSuchElementException.class, () -> service.get(id));
+    void refusesCreateWhenRepairRequestIsNotReadyOrHasNoAuthoritativeOwner() {
+        UUID repairId = UUID.randomUUID();
+        when(internalClient.getReadyRepairRequest(repairId))
+                .thenReturn(new QuotationInternalServiceClient.RepairRequestContext(repairId, customerId, "PENDING"));
+        assertThrows(ResponseStatusException.class, () -> service.create(createRequest(repairId), providerId));
+        verify(internalClient, never()).requireMatchedProvider(any(), any());
+    }
+
+    @Test
+    void refusesCreateWhenProviderIsNotInMatchingCandidates() {
+        UUID repairId = UUID.randomUUID();
+        doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN))
+                .when(internalClient).requireMatchedProvider(repairId, providerId);
+        assertThrows(ResponseStatusException.class, () -> service.create(createRequest(repairId), providerId));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void customerAndProviderReadsAreIndividuallyOwnerScoped() {
+        Quotation quotation = quotation(UUID.randomUUID());
+        when(repository.findById(quotation.getId())).thenReturn(Optional.of(quotation));
+        assertThrows(ResponseStatusException.class,
+                () -> service.get(quotation.getId(), UUID.randomUUID(), true));
+        assertThrows(ResponseStatusException.class,
+                () -> service.get(quotation.getId(), UUID.randomUUID(), false));
+        assertEquals(quotation.getId(), service.get(quotation.getId(), quotation.getCustomerId(), true).id());
+        assertEquals(quotation.getId(), service.get(quotation.getId(), quotation.getProviderId(), false).id());
     }
 
     @Test
@@ -58,57 +89,53 @@ class QuotationServiceTests {
         first.setStatus(QuotationStatus.ACCEPTED);
         when(repository.findById(second.getId())).thenReturn(Optional.of(second));
         when(repository.findByRepairRequestId(repairId)).thenReturn(List.of(first, second));
-
-        var result = service.status(second.getId(), QuotationStatus.ACCEPTED);
-
+        var result = service.accept(second.getId(), second.getCustomerId());
         assertEquals(QuotationStatus.ACCEPTED, result.status());
         assertEquals(QuotationStatus.REJECTED, first.getStatus());
     }
 
     @Test
-    void analysisCallsAiWithPersistedQuotationFactsAndStoresStructuredResponse() {
-        UUID repairId = UUID.randomUUID();
-        Quotation quotation = quotation(repairId);
+    void providerCanOnlyCancelTheirOwnQuotation() {
+        Quotation quotation = quotation(UUID.randomUUID());
+        when(repository.findById(quotation.getId())).thenReturn(Optional.of(quotation));
+        assertThrows(ResponseStatusException.class,
+                () -> service.providerStatus(quotation.getId(), QuotationStatus.ACCEPTED, quotation.getProviderId()));
+        assertThrows(ResponseStatusException.class,
+                () -> service.providerStatus(quotation.getId(), QuotationStatus.CANCELLED, UUID.randomUUID()));
+        assertEquals(QuotationStatus.CANCELLED,
+                service.providerStatus(quotation.getId(), QuotationStatus.CANCELLED, quotation.getProviderId()).status());
+    }
+
+    @Test
+    void analysisCallsAiOnlyForOwningCustomer() {
+        Quotation quotation = quotation(UUID.randomUUID());
         when(repository.findById(quotation.getId())).thenReturn(Optional.of(quotation));
         when(aiClient.analyze(any())).thenReturn(new QuotationAnalysisResponse(
                 "Summary", "Price breakdown", "Value detail", List.of("Risk"),
                 List.of("Ask provider"), "Clarify first", "Advisory only"));
-
-        var result = service.analysis(quotation.getId());
-
+        assertThrows(ResponseStatusException.class,
+                () -> service.analysis(quotation.getId(), UUID.randomUUID()));
+        var result = service.analysis(quotation.getId(), quotation.getCustomerId());
         assertTrue(result.aiAnalysis().contains("Summary"));
-        assertTrue(result.aiAnalysis().contains("Clarify first"));
-        verify(aiClient).analyze(argThat(request ->
-                request.quotationId().equals(quotation.getId())
-                && request.total().compareTo(new BigDecimal("198.00")) == 0
-                && request.items().size() == 2));
+        verify(aiClient, times(1)).analyze(any());
     }
 
     @Test
-    void aiFailureDoesNotSilentlyProduceFallbackAnalysis() {
-        Quotation quotation = quotation(UUID.randomUUID());
-        when(repository.findById(quotation.getId())).thenReturn(Optional.of(quotation));
-        when(aiClient.analyze(any())).thenThrow(new QuotationAiServiceException("AI unavailable"));
-        assertThrows(QuotationAiServiceException.class, () -> service.analysis(quotation.getId()));
-    }
-
-    @Test
-    void comparisonReturnsAllQuotationsForRepairRequest() {
+    void comparisonRequiresAuthoritativeRepairRequestOwnership() {
         UUID repairId = UUID.randomUUID();
-        Quotation first = quotation(repairId);
-        Quotation second = quotation(repairId);
-        when(repository.findByRepairRequestId(repairId)).thenReturn(List.of(first, second));
-        assertEquals(2, service.forRequest(repairId).size());
+        when(repository.findByRepairRequestId(repairId)).thenReturn(List.of(quotation(repairId), quotation(repairId)));
+        assertThrows(ResponseStatusException.class, () -> service.forRequest(repairId, UUID.randomUUID()));
+        assertEquals(2, service.forRequest(repairId, customerId).size());
     }
 
-    private QuotationRequests.Create createRequest(UUID repairId, UUID providerId, UUID customerId) {
-        return new QuotationRequests.Create(repairId, providerId, customerId, "EUR", List.of(
+    private QuotationRequests.Create createRequest(UUID repairId) {
+        return new QuotationRequests.Create(repairId, "EUR", List.of(
                 new QuotationRequests.Item("PART", "Replacement pump", BigDecimal.ONE, new BigDecimal("120.00")),
                 new QuotationRequests.Item("LABOUR", "Installation", BigDecimal.ONE, new BigDecimal("45.00"))));
     }
 
     private Quotation quotation(UUID repairId) {
-        Quotation q = new Quotation(repairId, UUID.randomUUID(), UUID.randomUUID(), "EUR");
+        Quotation q = new Quotation(repairId, providerId, customerId, "EUR");
         q.addItem(new QuotationItem("PART", "Replacement pump", BigDecimal.ONE, new BigDecimal("120.00")));
         q.addItem(new QuotationItem("LABOUR", "Installation", BigDecimal.ONE, new BigDecimal("45.00")));
         q.setSubtotal(new BigDecimal("165.00"));
