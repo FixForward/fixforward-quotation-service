@@ -5,6 +5,8 @@ Quotation management microservice for FixForward, responsible for provider quota
 
 ```powershell
 mvn -B clean verify
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Edit .env: set the shared JWT_SECRET and dedicated Quotation OAuth2 client credentials.
 docker compose up --build --detach
 Invoke-RestMethod http://localhost:8085/actuator/health
 ```
