@@ -65,7 +65,6 @@ public class QuotationService {
         return QuotationResponses.Detail.of(quotation);
     }
 
-    @Transactional(readOnly = true)
     public List<QuotationResponses.Detail> forRequest(UUID id, UUID authenticatedCustomerId) {
         var context = internalClient.getReadyRepairRequest(id);
         if (context == null || !id.equals(context.repairRequestId())
@@ -105,7 +104,6 @@ public class QuotationService {
         return QuotationResponses.Detail.of(repo.save(quotation));
     }
 
-    @Transactional
     public QuotationResponses.Detail analysis(UUID id, UUID customerId) {
         Quotation quotation = find(id);
         assertOwner(quotation, customerId, true);
