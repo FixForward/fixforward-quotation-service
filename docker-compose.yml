@@ -22,6 +22,7 @@ services:
       JWT_JWKS_URI: ${IDENTITY_JWKS_URI:-http://host.docker.internal:8080/oauth2/jwks}
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8080}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-fixforward-api}
+      OAUTH2_AUDIENCE: ${OAUTH2_AUDIENCE:-fixforward-internal-services}
       IDENTITY_TOKEN_URI: ${IDENTITY_TOKEN_URI:-http://host.docker.internal:8080/oauth2/token}
       QUOTATION_OAUTH2_CLIENT_ID: ${QUOTATION_OAUTH2_CLIENT_ID:-}
       QUOTATION_OAUTH2_CLIENT_SECRET: ${QUOTATION_OAUTH2_CLIENT_SECRET:-}
