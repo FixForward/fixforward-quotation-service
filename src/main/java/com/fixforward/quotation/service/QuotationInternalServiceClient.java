@@ -25,6 +25,7 @@ public class QuotationInternalServiceClient {
     private final String clientSecret;
     private final String repairRequestBaseUrl;
     private final String matchingBaseUrl;
+    private final String providerBaseUrl;
     private volatile CachedToken cachedToken;
 
     public QuotationInternalServiceClient(
@@ -33,13 +34,47 @@ public class QuotationInternalServiceClient {
             @Value("${quotation.oauth2.client-id:}") String clientId,
             @Value("${quotation.oauth2.client-secret:}") String clientSecret,
             @Value("${quotation.repair-request.base-url:http://localhost:8081}") String repairRequestBaseUrl,
-            @Value("${quotation.matching.base-url:http://localhost:8086}") String matchingBaseUrl) {
+            @Value("${quotation.matching.base-url:http://localhost:8086}") String matchingBaseUrl,
+            @Value("${quotation.provider.base-url:http://localhost:8083}") String providerBaseUrl) {
         this.http = builder.build();
         this.tokenUri = tokenUri;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.repairRequestBaseUrl = stripSlash(repairRequestBaseUrl);
         this.matchingBaseUrl = stripSlash(matchingBaseUrl);
+        this.providerBaseUrl = stripSlash(providerBaseUrl);
+    }
+
+    /** Resolves the Provider Service profile UUID from the original authenticated provider token. */
+    public UUID resolveProviderId(String providerAccessToken) {
+        if (providerAccessToken == null || providerAccessToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Provider access token is missing");
+        }
+        try {
+            ProviderProfile profile = http.get()
+                    .uri(providerBaseUrl + "/api/providers/me")
+                    .headers(headers -> headers.setBearerAuth(providerAccessToken))
+                    .retrieve()
+                    .body(ProviderProfile.class);
+            if (profile == null || profile.id() == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Authenticated identity has no linked provider profile");
+            }
+            return profile.id();
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404 || exception.getStatusCode().value() == 403) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Authenticated identity has no accessible provider profile");
+            }
+            if (exception.getStatusCode().value() == 401) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                        "Provider identity token was rejected");
+            }
+            throw upstreamFailure("Provider Service", exception);
+        } catch (RuntimeException exception) {
+            if (exception instanceof ResponseStatusException status) throw status;
+            throw upstreamFailure("Provider Service", exception);
+        }
     }
 
     public RepairRequestContext getReadyRepairRequest(UUID repairRequestId) {
@@ -143,4 +178,5 @@ public class QuotationInternalServiceClient {
     }
     public record RepairRequestContext(UUID repairRequestId, UUID customerId, String status) {}
     private record Eligibility(UUID repairRequestId, UUID providerId, boolean eligible) {}
+    private record ProviderProfile(UUID id) {}
 }
