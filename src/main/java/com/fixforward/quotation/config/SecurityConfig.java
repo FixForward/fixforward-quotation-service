@@ -54,11 +54,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotations").hasAuthority("ROLE_PROVIDER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/quotations/**").hasAuthority("ROLE_CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/quotations").hasAuthority("ROLE_CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/quotations/*").hasAnyAuthority("ROLE_CUSTOMER", "ROLE_PROVIDER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotations/*/analysis").hasAuthority("ROLE_CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotations/*/accept").hasAuthority("ROLE_CUSTOMER")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/quotations/*/status").hasAnyAuthority("ROLE_CUSTOMER", "ROLE_PROVIDER")
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/quotations/*/status").hasAuthority("ROLE_PROVIDER")
+                        .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();
     }
