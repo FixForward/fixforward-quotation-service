@@ -10,20 +10,28 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.*;
 import java.util.*;
+import java.time.Instant;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class QuotationService {
     private final QuotationRepository repo;
     private final QuotationAiClient aiClient;
     private final QuotationInternalServiceClient internalClient;
+    private final QuotationOutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
 
     public QuotationService(
             QuotationRepository repo,
             QuotationAiClient aiClient,
-            QuotationInternalServiceClient internalClient) {
+            QuotationInternalServiceClient internalClient,
+            QuotationOutboxRepository outboxRepository,
+            ObjectMapper objectMapper) {
         this.repo = repo;
         this.aiClient = aiClient;
         this.internalClient = internalClient;
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
     }
 
     public QuotationResponses.Detail create(QuotationRequests.Create request, UUID authenticatedProviderId) {
@@ -110,7 +118,22 @@ public class QuotationService {
                 .filter(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.ACCEPTED)
                 .forEach(other -> other.setStatus(QuotationStatus.REJECTED));
         quotation.setStatus(QuotationStatus.ACCEPTED);
-        return QuotationResponses.Detail.of(repo.save(quotation));
+        Quotation saved = repo.save(quotation);
+
+        // The accepted state and its integration event must commit or roll back together.
+        UUID eventId = UUID.randomUUID();
+        Instant occurredAt = Instant.now();
+        QuotationAcceptedEvent event = new QuotationAcceptedEvent(
+                eventId, "QuotationAccepted", 1, occurredAt, saved.getId(), saved.getRepairRequestId());
+        try {
+            String payload = objectMapper.writeValueAsString(event);
+            outboxRepository.save(QuotationOutboxEvent.create(
+                    eventId, "QuotationAccepted", 1, "Quotation", saved.getId(),
+                    "quotation.accepted.v1", payload, occurredAt));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not persist QuotationAccepted outbox event", exception);
+        }
+        return QuotationResponses.Detail.of(saved);
     }
 
     public QuotationResponses.Detail analysis(UUID id, UUID customerId) {
