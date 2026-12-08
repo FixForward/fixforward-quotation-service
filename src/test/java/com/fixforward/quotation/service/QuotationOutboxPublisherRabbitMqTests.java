@@ -73,7 +73,7 @@ class QuotationOutboxPublisherRabbitMqTests {
         assertThat(new String(delivered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         assertThat(delivered.getMessageProperties().getMessageId()).isEqualTo(eventId.toString());
         assertThat(delivered.getMessageProperties().getContentType()).isEqualTo("application/json");
-        assertThat(delivered.getMessageProperties().getDeliveryMode())
+        assertThat(delivered.getMessageProperties().getReceivedDeliveryMode())
                 .isEqualTo(org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
 
         QuotationOutboxEvent published = outboxRepository.findById(eventId).orElseThrow();
