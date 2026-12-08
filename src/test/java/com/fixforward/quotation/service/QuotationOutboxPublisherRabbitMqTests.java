@@ -2,6 +2,8 @@ package com.fixforward.quotation.service;
 
 import com.fixforward.quotation.domain.QuotationOutboxEvent;
 import com.fixforward.quotation.repo.QuotationOutboxRepository;
+import com.fixforward.quotation.service.QuotationAiClient;
+import com.fixforward.quotation.service.QuotationInternalServiceClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.Message;
@@ -11,6 +13,7 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -43,6 +46,8 @@ class QuotationOutboxPublisherRabbitMqTests {
     @Autowired private RabbitTemplate rabbitTemplate;
     @Autowired private RabbitAdmin rabbitAdmin;
     @Autowired private TopicExchange fixforwardEventsExchange;
+    @MockitoBean private QuotationAiClient aiClient;
+    @MockitoBean private QuotationInternalServiceClient internalClient;
 
     @Test
     void publishesPersistentQuotationAcceptedEventAfterBrokerConfirmation() {
