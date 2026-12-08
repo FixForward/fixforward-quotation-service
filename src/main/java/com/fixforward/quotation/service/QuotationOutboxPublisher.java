@@ -45,7 +45,7 @@ public class QuotationOutboxPublisher {
                 }, correlation);
                 CorrelationData.Confirm confirm = correlation.getFuture().get(5, TimeUnit.SECONDS);
                 if (!confirm.isAck()) {
-                    throw new IllegalStateException("RabbitMQ did not confirm event: " + confirm.get原因());
+                    throw new IllegalStateException("RabbitMQ did not confirm event: " + confirm.getReason());
                 }
                 if (correlation.getReturned() != null) {
                     throw new IllegalStateException("RabbitMQ returned unroutable quotation event");
