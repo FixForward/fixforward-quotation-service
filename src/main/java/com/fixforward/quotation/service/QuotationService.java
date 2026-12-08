@@ -120,8 +120,12 @@ public class QuotationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Another quotation has already been accepted for this repair request");
         }
+        requestQuotes.stream()
+                .filter(other -> !other.getId().equals(id) && other.getStatus() == QuotationStatus.SUBMITTED)
+                .forEach(other -> other.setStatus(QuotationStatus.REJECTED));
         quotation.setStatus(QuotationStatus.ACCEPTED);
-        Quotation saved = repo.save(quotation);
+        repo.saveAll(requestQuotes);
+        Quotation saved = quotation;
 
         // The accepted state and its integration event must commit or roll back together.
         UUID eventId = UUID.randomUUID();
