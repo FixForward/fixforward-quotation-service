@@ -51,7 +51,7 @@ public class QuotationInternalServiceClient {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Provider access token is missing");
         }
         try {
-            ProviderProfile profile = http.get()
+            ProviderIdentity profile = http.get()
                     .uri(providerBaseUrl + "/api/providers/me")
                     .headers(headers -> headers.setBearerAuth(providerAccessToken))
                     .retrieve()
