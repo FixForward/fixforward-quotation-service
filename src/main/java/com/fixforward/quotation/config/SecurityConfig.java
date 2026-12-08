@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -52,11 +53,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
-                        .requestMatchers("POST", "/api/v1/quotations").hasAuthority("ROLE_PROVIDER")
-                        .requestMatchers("GET", "/api/v1/quotations/**").hasAuthority("ROLE_CUSTOMER")
-                        .requestMatchers("POST", "/api/v1/quotations/*/analysis").hasAuthority("ROLE_CUSTOMER")
-                        .requestMatchers("POST", "/api/v1/quotations/*/accept").hasAuthority("ROLE_CUSTOMER")
-                        .requestMatchers("PATCH", "/api/v1/quotations/*/status").hasAnyAuthority("ROLE_CUSTOMER", "ROLE_PROVIDER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/quotations").hasAuthority("ROLE_PROVIDER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/quotations/**").hasAuthority("ROLE_CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/quotations/*/analysis").hasAuthority("ROLE_CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/quotations/*/accept").hasAuthority("ROLE_CUSTOMER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/quotations/*/status").hasAnyAuthority("ROLE_CUSTOMER", "ROLE_PROVIDER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();
