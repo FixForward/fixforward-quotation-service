@@ -55,12 +55,12 @@ public class QuotationInternalServiceClient {
                     .uri(providerBaseUrl + "/api/providers/me")
                     .headers(headers -> headers.setBearerAuth(providerAccessToken))
                     .retrieve()
-                    .body(ProviderProfile.class);
-            if (profile == null || profile.id() == null) {
+                    .body(ProviderIdentity.class);
+            if (profile == null || profile.providerId() == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Authenticated identity has no linked provider profile");
             }
-            return profile.id();
+            return profile.providerId();
         } catch (RestClientResponseException exception) {
             if (exception.getStatusCode().value() == 404 || exception.getStatusCode().value() == 403) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -178,5 +178,5 @@ public class QuotationInternalServiceClient {
     }
     public record RepairRequestContext(UUID repairRequestId, UUID customerId, String status) {}
     private record Eligibility(UUID repairRequestId, UUID providerId, boolean eligible) {}
-    private record ProviderProfile(UUID id) {}
+    private record ProviderIdentity(UUID providerId) {}
 }
