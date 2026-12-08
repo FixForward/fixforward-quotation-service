@@ -40,7 +40,7 @@ public class JwtConfig {
             SecretKey quotationJwtSecretKey,
             @Value("${fixforward.jwt.jwk-set-uri}") String jwksUri,
             @Value("${fixforward.jwt.issuer}") String issuer,
-            @Value("${fixforward.jwt.audience}") String audience) {
+            @Value("${fixforward.jwt.internal-audience:fixforward-internal-services}") String audience) {
         JwtDecoder customerDecoder = NimbusJwtDecoder.withSecretKey(quotationJwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256).build();
 
