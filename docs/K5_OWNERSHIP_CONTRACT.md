@@ -2,12 +2,12 @@
 
 ## Authoritative ownership
 
-- Identity Service issues the customer/provider access JWT. Quotation Service validates its RS256 signature through Identity JWKS, issuer, audience and expiry.
-- The authenticated provider UUID is extracted from the signed `userId` claim. The create request does not accept `providerId` or `customerId`.
+- Identity Service issues HS256 customer/provider access JWTs and separate RS256 machine tokens. Quotation Service validates user tokens using the shared HS256 secret and validates machine tokens using Identity JWKS, issuer, internal-service audience and expiry. It never treats the machine token as a user identity.
+- The provider profile UUID is resolved from the verified provider access token through Provider Service `GET /api/providers/me`, which maps the JWT subject/email to the authoritative provider profile. The Identity `userId` claim is not assumed to equal the provider profile UUID. The create request does not accept `providerId` or `customerId`.
 - Repair Request Service is authoritative for the repair request and its customer owner. Before persistence, Quotation Service obtains a dedicated Identity OAuth2 client-credentials token and calls `GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot`.
 - Repair Request Service returns its persisted `customerId` and current status only for a request that is `READY_FOR_MATCHING`. Quotation Service never accepts a customer owner supplied by the provider.
 - Matching Service is authoritative for provider eligibility. Quotation Service calls `GET /internal/v1/matching/repair-requests/{repairRequestId}/providers/{providerId}` using the same machine token. HTTP 200 is returned only when the provider is in the persisted `MATCHED` candidate list. Otherwise the provider is denied.
-- Both internal services validate the RS256 Identity token, issuer, `fixforward-internal-services` audience, expiry and `matching.read` scope. The Quotation client has its own client ID and secret; it does not reuse Matching Service credentials.
+- Both internal services validate the RS256 Identity token, issuer, `fixforward-internal-services` audience, expiry and `matching.read` scope. Customer/provider APIs validate the separate HS256 user token and role claims. The Quotation client has its own client ID and secret; it does not reuse Matching Service credentials.
 
 ## Public API behavior
 
