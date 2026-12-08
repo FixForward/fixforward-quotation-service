@@ -87,7 +87,7 @@ class QuotationServiceTests {
         Quotation first = quotation(repairId);
         Quotation second = quotation(repairId);
         first.setStatus(QuotationStatus.ACCEPTED);
-        when(repository.findById(second.getId())).thenReturn(Optional.of(second));
+        when(repository.findRepairRequestIdById(second.getId())).thenReturn(Optional.of(repairId));
         when(repository.findByRepairRequestIdForUpdate(repairId)).thenReturn(List.of(first, second));
         var result = service.accept(second.getId(), second.getCustomerId());
         assertEquals(QuotationStatus.ACCEPTED, result.status());
