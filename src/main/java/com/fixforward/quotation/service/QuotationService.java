@@ -92,11 +92,13 @@ public class QuotationService {
 
     @Transactional
     public QuotationResponses.Detail accept(UUID id, UUID customerId) {
-        Quotation quotation = find(id);
-        // Lock every quote for this repair request before changing acceptance state.
+        // Read only the parent ID first so no quotation entity is cached before row locks are acquired.
+        UUID repairRequestId = repo.findRepairRequestIdById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quotation not found"));
+        // Lock every quote for this repair request before loading/changing acceptance state.
         // Concurrent accept calls for different quotes now serialize on the same rows.
-        List<Quotation> requestQuotes = repo.findByRepairRequestIdForUpdate(quotation.getRepairRequestId());
-        quotation = requestQuotes.stream()
+        List<Quotation> requestQuotes = repo.findByRepairRequestIdForUpdate(repairRequestId);
+        Quotation quotation = requestQuotes.stream()
                 .filter(candidate -> candidate.getId().equals(id))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quotation not found"));
