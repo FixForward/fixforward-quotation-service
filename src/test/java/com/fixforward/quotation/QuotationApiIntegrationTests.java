@@ -47,6 +47,7 @@ class QuotationApiIntegrationTests {
             return new QuotationInternalServiceClient.RepairRequestContext(id, CUSTOMER_ID, "READY_FOR_MATCHING");
         });
         doNothing().when(internalClient).requireMatchedProvider(any(), any());
+        when(internalClient.resolveProviderId(any())).thenAnswer(invocation -> UUID.fromString(invocation.getArgument(0)));
     }
 
     @Test
@@ -159,7 +160,7 @@ class QuotationApiIntegrationTests {
 
     private static RequestPostProcessor provider(UUID providerId) {
         return SecurityMockMvcRequestPostProcessors.jwt()
-                .jwt(jwt -> jwt.claim("userId", providerId.toString()).claim("roles", List.of("ROLE_PROVIDER")) )
+                .jwt(jwt -> jwt.tokenValue(providerId.toString()).claim("userId", providerId.toString()).claim("roles", List.of("ROLE_PROVIDER")) )
                 .authorities(new SimpleGrantedAuthority("ROLE_PROVIDER"));
     }
 }
