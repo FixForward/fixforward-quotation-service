@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface QuotationOutboxRepository extends JpaRepository<QuotationOutboxEvent, UUID> {
     List<QuotationOutboxEvent> findTop100ByPublishedAtIsNullOrderByOccurredAtAsc();
+    long countByAggregateId(UUID aggregateId);
 }
