@@ -64,6 +64,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/internal/quotations/*/accepted-snapshot")
+                            .hasAuthority("SCOPE_quotation.accepted.read")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotations").hasAuthority("ROLE_PROVIDER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/quotations").hasAuthority("ROLE_CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/quotations/*").hasAnyAuthority("ROLE_CUSTOMER", "ROLE_PROVIDER")

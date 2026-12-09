@@ -23,16 +23,17 @@ Invoke-RestMethod http://localhost:8085/actuator/health
 
 For real AI quotation analysis, configure `AI_SERVICE_BASE_URL` (default `http://localhost:8084`) and `AI_SERVICE_SHARED_TOKEN` on the Quotation Service. The same development token must be configured as `fixforward.security.service-token` in AI Service. This shared-token flow is for local development only; it is not production OAuth2. The AI Service must be running for `POST /api/v1/quotations/{id}/analysis` to succeed.
 
-For PostgreSQL and Docker:
+For PostgreSQL, RabbitMQ and Docker, copy `.env.example` to `.env` and replace its example JWT/RabbitMQ credentials before deployment:
 
 ```powershell
+Copy-Item .env.example .env
 mvn -B clean package -DskipTests
 docker compose up --build --detach
 docker compose ps
 Invoke-RestMethod http://localhost:8085/actuator/health
 ```
 
-Flyway creates the quotation tables on first startup. PostgreSQL is exposed on host port 55435.
+Flyway creates the quotation tables on first startup. PostgreSQL is exposed on host port 55435; RabbitMQ is available to the service on the Compose network. Local RabbitMQ credentials are in `.env.example`.
 
 ## API workflow
 

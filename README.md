@@ -21,3 +21,18 @@ Quotation submission resolves the Provider Service profile UUID using the origin
 Customer quotation list/detail/analysis/acceptance operations are scoped to the authenticated customer \`userId\`. Provider detail/cancellation operations are scoped to the authoritative Provider Service profile UUID. See [K5 Ownership Contract](docs/K5_OWNERSHIP_CONTRACT.md) for exact endpoints, roles, and error behavior.
 
 Copy \`.env.example\` to \`.env\` for local Docker Compose. Configure the same Base64 \`JWT_SECRET\` used by Identity/K4 for HS256 customer/provider tokens. Configure the dedicated \`QUOTATION_OAUTH2_CLIENT_ID\` and \`QUOTATION_OAUTH2_CLIENT_SECRET\` registered by Identity Service with \`matching.read\`; do not reuse Matching Service credentials. Set Identity JWKS/token URLs and the Repair Request, Matching and Provider service URLs for the local network.
+
+
+## K5.12 — accepted quotation to Booking/Job
+
+When a customer accepts a submitted quotation, Quotation Service commits the quotation status change and a `QuotationAccepted.v1` outbox record in the same database transaction. The event is published to the durable `fixforward.events` topic exchange with routing key `quotation.accepted.v1`. The outbox relay uses persistent messages, correlated publisher confirms and mandatory routing. Failed or unroutable events remain pending for retry.
+
+The event envelope contains `eventId`, `eventType`, `schemaVersion`, `occurredAt`, `quotationId` and `repairRequestId`. Customer and provider identifiers are intentionally not trusted from the message.
+
+Booking Service obtains an Identity Service client-credentials token using the dedicated `BOOKING_OAUTH2_CLIENT_ID` / `BOOKING_OAUTH2_CLIENT_SECRET` identity and the narrow `quotation.accepted.read` scope. It then calls:
+
+`GET /api/v1/internal/quotations/{quotationId}/accepted-snapshot`
+
+The endpoint is protected by the RS256 machine-token validator, issuer/audience checks and the `SCOPE_quotation.accepted.read` authority. It returns canonical customer, provider, repair request and quotation identifiers only while the quotation is `ACCEPTED`.
+
+Only one quotation may be accepted for a repair request. A second acceptance attempt returns HTTP `409 Conflict`; it cannot replace an already accepted quotation after a booking event may have been emitted. The Booking Service consumes the event idempotently and creates the Booking, RepairJob and initial status-history record in one transaction.

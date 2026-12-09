@@ -44,6 +44,39 @@ class QuotationAiClientTests {
     }
 
     @Test
+    void rejectsAnEmptySuccessfulAiResponseAsBadGatewayFailure() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        QuotationAiClient client = new QuotationAiClient(builder, "http://ai.test", "dev-token");
+        var request = new QuotationAnalysisRequest(UUID.randomUUID(), UUID.randomUUID(),
+                "EUR", BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, List.of());
+
+        server.expect(requestTo("http://ai.test/api/v1/quotation-analyses"))
+                .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+
+        assertThrows(QuotationAiServiceException.class, () -> client.analyze(request));
+        server.verify();
+    }
+
+    @Test
+    void rejectsIncompleteStructuredAiResponse() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        QuotationAiClient client = new QuotationAiClient(builder, "http://ai.test", "dev-token");
+        var request = new QuotationAnalysisRequest(UUID.randomUUID(), UUID.randomUUID(),
+                "EUR", BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, List.of());
+
+        server.expect(requestTo("http://ai.test/api/v1/quotation-analyses"))
+                .andRespond(withSuccess("""
+                        {"summary":"Summary","priceAssessment":"Price","valueAssessment":"Value",
+                         "risks":[],"questionsForProvider":[],"recommendation":"Ask provider"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThrows(QuotationAiServiceException.class, () -> client.analyze(request));
+        server.verify();
+    }
+
+    @Test
     void refusesToCallAiWhenServiceTokenIsMissing() {
         var client = new QuotationAiClient(RestClient.builder(), "http://ai.test", "");
         var request = new QuotationAnalysisRequest(UUID.randomUUID(), UUID.randomUUID(),

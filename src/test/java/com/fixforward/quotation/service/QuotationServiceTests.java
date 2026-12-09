@@ -16,11 +16,15 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fixforward.quotation.api.*;
 import com.fixforward.quotation.domain.*;
 import com.fixforward.quotation.repo.QuotationRepository;
+import com.fixforward.quotation.repo.QuotationOutboxRepository;
+import tools.jackson.databind.ObjectMapper;
 
 class QuotationServiceTests {
     private QuotationRepository repository;
     private QuotationAiClient aiClient;
     private QuotationInternalServiceClient internalClient;
+    private QuotationOutboxRepository outboxRepository;
+    private ObjectMapper objectMapper;
     private QuotationService service;
     private final UUID customerId = UUID.randomUUID();
     private final UUID providerId = UUID.randomUUID();
@@ -30,7 +34,9 @@ class QuotationServiceTests {
         repository = mock(QuotationRepository.class);
         aiClient = mock(QuotationAiClient.class);
         internalClient = mock(QuotationInternalServiceClient.class);
-        service = new QuotationService(repository, aiClient, internalClient);
+        outboxRepository = mock(QuotationOutboxRepository.class);
+        objectMapper = new ObjectMapper();
+        service = new QuotationService(repository, aiClient, internalClient, outboxRepository, objectMapper);
         when(repository.save(any(Quotation.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(internalClient.getReadyRepairRequest(any())).thenAnswer(invocation ->
                 new QuotationInternalServiceClient.RepairRequestContext(
@@ -82,16 +88,35 @@ class QuotationServiceTests {
     }
 
     @Test
-    void acceptanceRejectsPreviouslyAcceptedQuotationForSameRepair() {
+    void acceptanceRejectsAnotherQuoteAfterOneHasAlreadyBeenAccepted() {
         UUID repairId = UUID.randomUUID();
         Quotation first = quotation(repairId);
         Quotation second = quotation(repairId);
         first.setStatus(QuotationStatus.ACCEPTED);
         when(repository.findRepairRequestIdById(second.getId())).thenReturn(Optional.of(repairId));
         when(repository.findByRepairRequestIdForUpdate(repairId)).thenReturn(List.of(first, second));
-        var result = service.accept(second.getId(), second.getCustomerId());
+        assertThrows(ResponseStatusException.class,
+                () -> service.accept(second.getId(), second.getCustomerId()));
+        assertEquals(QuotationStatus.ACCEPTED, first.getStatus());
+        verify(outboxRepository, never()).save(any());
+    }
+
+    @Test
+    void acceptancePersistsOutboxEventAlongsideAcceptedQuotation() {
+        UUID repairId = UUID.randomUUID();
+        Quotation quotation = quotation(repairId);
+        when(repository.findRepairRequestIdById(quotation.getId())).thenReturn(Optional.of(repairId));
+        when(repository.findByRepairRequestIdForUpdate(repairId)).thenReturn(List.of(quotation));
+        when(repository.save(any(Quotation.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(outboxRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = service.accept(quotation.getId(), customerId);
+
         assertEquals(QuotationStatus.ACCEPTED, result.status());
-        assertEquals(QuotationStatus.REJECTED, first.getStatus());
+        verify(outboxRepository).save(argThat(event ->
+                event.getEventType().equals("QuotationAccepted")
+                        && event.getAggregateId().equals(quotation.getId())
+                        && event.getRoutingKey().equals("quotation.accepted.v1")));
     }
 
     @Test

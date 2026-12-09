@@ -27,8 +27,9 @@ import com.fixforward.quotation.api.QuotationAnalysisResponse;
 import com.fixforward.quotation.service.QuotationAiClient;
 import com.fixforward.quotation.service.QuotationAiServiceException;
 import com.fixforward.quotation.service.QuotationInternalServiceClient;
+import com.fixforward.quotation.repo.QuotationOutboxRepository;
 
-@SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop", "JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="})
+@SpringBootTest(properties = {"spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop", "JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "quotation.outbox.publisher.enabled=false"})
 @AutoConfigureMockMvc
 class QuotationApiIntegrationTests {
     private static final UUID CUSTOMER_ID = UUID.fromString("66666666-6666-4666-8666-666666666666");
@@ -37,6 +38,7 @@ class QuotationApiIntegrationTests {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper objectMapper;
+    @Autowired QuotationOutboxRepository outboxRepository;
     @MockitoBean QuotationAiClient aiClient;
     @MockitoBean QuotationInternalServiceClient internalClient;
 
@@ -72,12 +74,15 @@ class QuotationApiIntegrationTests {
                 .andExpect(jsonPath("$.status").value("ACCEPTED"));
 
         mvc.perform(post("/api/v1/quotations/" + secondId + "/accept").with(customer()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+                .andExpect(status().isConflict());
 
         mvc.perform(get("/api/v1/quotations/" + firstId).with(customer()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+        mvc.perform(get("/api/v1/quotations/" + secondId).with(customer()))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, outboxRepository.countByAggregateId(UUID.fromString(firstId)));
     }
 
     @Test
@@ -128,6 +133,33 @@ class QuotationApiIntegrationTests {
                 .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/quotations/" + quotationId + "/accept").with(otherCustomer))
                 .andExpect(status().isNotFound());
+    }
+
+
+    @Test
+    void acceptedSnapshotIsAvailableOnlyToTheDedicatedInternalScope() throws Exception {
+        String quotationId = createQuotation("99999999-9999-4999-8999-999999999999", PROVIDER_ONE);
+        mvc.perform(get("/api/v1/internal/quotations/" + quotationId + "/accepted-snapshot")
+                .with(SecurityMockMvcRequestPostProcessors.jwt()
+                        .authorities(new SimpleGrantedAuthority("SCOPE_quotation.accepted.read"))))
+                .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/v1/quotations/" + quotationId + "/accept").with(customer()))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/internal/quotations/" + quotationId + "/accepted-snapshot")
+                .with(SecurityMockMvcRequestPostProcessors.jwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/internal/quotations/" + quotationId + "/accepted-snapshot")
+                .with(SecurityMockMvcRequestPostProcessors.jwt()
+                        .authorities(new SimpleGrantedAuthority("SCOPE_quotation.accepted.read"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quotationId").value(quotationId))
+                .andExpect(jsonPath("$.customerId").value(CUSTOMER_ID.toString()))
+                .andExpect(jsonPath("$.providerId").value(PROVIDER_ONE.toString()))
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
     }
 
     private String createQuotation(String repairId, UUID providerId) throws Exception {

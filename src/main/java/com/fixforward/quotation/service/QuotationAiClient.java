@@ -29,7 +29,7 @@ public class QuotationAiClient {
                     "AI Service integration is not configured with a development service token.");
         }
         try {
-            return restClient.post()
+            QuotationAnalysisResponse response = restClient.post()
                     .uri("/api/v1/quotation-analyses")
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
@@ -37,9 +37,28 @@ public class QuotationAiClient {
                     .body(request)
                     .retrieve()
                     .body(QuotationAnalysisResponse.class);
+
+            if (response == null
+                    || isBlank(response.summary())
+                    || isBlank(response.priceAssessment())
+                    || isBlank(response.valueAssessment())
+                    || response.risks() == null
+                    || response.questionsForProvider() == null
+                    || isBlank(response.recommendation())
+                    || isBlank(response.disclaimer())) {
+                throw new QuotationAiServiceException(
+                        "AI Service returned an incomplete quotation analysis.");
+            }
+            return response;
+        } catch (QuotationAiServiceException exception) {
+            throw exception;
         } catch (RuntimeException exception) {
             throw new QuotationAiServiceException(
                     "AI Service quotation analysis is currently unavailable.", exception);
         }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
