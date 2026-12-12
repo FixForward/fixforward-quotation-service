@@ -18,21 +18,42 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # Match the RabbitMQ image's unprivileged service account so it can
-      # create and read its Erlang cookie on ephemeral storage.
-      - name: Start RabbitMQ
+      - name: Inspect and start RabbitMQ
         shell: bash
         run: |
           set -euo pipefail
 
+          image=rabbitmq:4-management
+          docker pull "$image"
+
+          # Record the actual image config and the account, filesystem, and
+          # entrypoint behavior used by this tag on the GitHub runner.
+          docker image inspect "$image" --format 'Config.User={{json .Config.User}} Entrypoint={{json .Config.Entrypoint}} Cmd={{json .Config.Cmd}} Volumes={{json .Config.Volumes}}'
+          docker run --rm --entrypoint sh "$image" -c '
+            id rabbitmq
+            getent passwd rabbitmq
+            stat -c "%U:%G %u:%g %a %n" /var/lib/rabbitmq
+            sed -n "1,35p" /usr/local/bin/docker-entrypoint.sh
+          '
+
+          rabbit_uid=$(docker run --rm --entrypoint id "$image" -u rabbitmq)
+          rabbit_gid=$(docker run --rm --entrypoint id "$image" -g rabbitmq)
+          rabbit_data_dir="$RUNNER_TEMP/rabbitmq-data"
+          mkdir -p "$rabbit_data_dir"
+          sudo chown "$rabbit_uid:$rabbit_gid" "$rabbit_data_dir"
+          sudo chmod 700 "$rabbit_data_dir"
+          stat -c "%U:%G %u:%g %a %n" "$rabbit_data_dir"
+
+          # An explicit bind mount avoids Docker's anonymous VOLUME ownership
+          # and ensures the cookie directory matches the image's real UID/GID.
           docker run --detach \
             --name "$QUOTATION_RABBIT_CONTAINER" \
             --publish 127.0.0.1::5672 \
-            --tmpfs /var/lib/rabbitmq:rw,exec,nosuid,size=256m,uid=999,gid=999,mode=700 \
+            --mount "type=bind,source=$rabbit_data_dir,target=/var/lib/rabbitmq" \
             --env RABBITMQ_DEFAULT_USER=k5test \
             --env RABBITMQ_DEFAULT_PASS=k5test \
             --env RABBITMQ_ERLANG_COOKIE=fixforward-quotation-ci-cookie \
-            rabbitmq:4-management
+            "$image"
 
           ready=false
           for attempt in {1..45}; do
@@ -67,6 +88,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if docker ps -aq --filter "name=^/${QUOTATION_RABBIT_CONTAINER}$" | grep -q .; then
+          if docker ps -aq --filter "name=^/$QUOTATION_RABBIT_CONTAINER$" | grep -q .; then
             docker rm -f "$QUOTATION_RABBIT_CONTAINER"
           fi
