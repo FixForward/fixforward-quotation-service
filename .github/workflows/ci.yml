@@ -42,17 +42,30 @@ jobs:
           mkdir -p "$rabbit_data_dir"
           sudo chown "$rabbit_uid:$rabbit_gid" "$rabbit_data_dir"
           sudo chmod 700 "$rabbit_data_dir"
-          stat -c "%U:%G %u:%g %a %n" "$rabbit_data_dir"
+
+          # Pre-create Erlang's cookie with the image account's exact ownership
+          # and required owner-only permissions, then verify it as that account.
+          cookie=fixforward-quotation-ci-cookie
+          printf '%s' "$cookie" > "$RUNNER_TEMP/erlang-cookie"
+          sudo install -o "$rabbit_uid" -g "$rabbit_gid" -m 400 \
+            "$RUNNER_TEMP/erlang-cookie" "$rabbit_data_dir/.erlang.cookie"
+          docker run --rm --user "$rabbit_uid:$rabbit_gid" \
+            --mount "type=bind,source=$rabbit_data_dir,target=/var/lib/rabbitmq" \
+            --entrypoint sh "$image" -c '
+              id
+              stat -c "%U:%G %u:%g %a %n" /var/lib/rabbitmq /var/lib/rabbitmq/.erlang.cookie
+              test -r /var/lib/rabbitmq/.erlang.cookie
+            '
 
           # An explicit bind mount avoids Docker's anonymous VOLUME ownership
-          # and ensures the cookie directory matches the image's real UID/GID.
+          # and ensures the cookie is already readable by the image account.
           docker run --detach \
             --name "$QUOTATION_RABBIT_CONTAINER" \
             --publish 127.0.0.1::5672 \
             --mount "type=bind,source=$rabbit_data_dir,target=/var/lib/rabbitmq" \
             --env RABBITMQ_DEFAULT_USER=k5test \
             --env RABBITMQ_DEFAULT_PASS=k5test \
-            --env RABBITMQ_ERLANG_COOKIE=fixforward-quotation-ci-cookie \
+            --env "RABBITMQ_ERLANG_COOKIE=$cookie" \
             "$image"
 
           ready=false
