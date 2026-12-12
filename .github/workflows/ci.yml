@@ -97,10 +97,65 @@ jobs:
       - name: Verify
         run: mvn -B clean verify
 
+      - name: Start PostgreSQL for Docker runtime verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name quotation-postgres-ci \
+            --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_DB=quotation_db \
+            --env POSTGRES_USER=quotation_user \
+            --env POSTGRES_PASSWORD=quotation_ci_password \
+            postgres:16-alpine
+          for attempt in {1..30}; do
+            if docker exec quotation-postgres-ci pg_isready -U quotation_user -d quotation_db; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec quotation-postgres-ci pg_isready -U quotation_user -d quotation_db
+
+      - name: Build quotation Docker image
+        run: docker build --pull --tag fixforward-quotation-service:ci .
+
+      - name: Verify non-root Docker runtime and service health
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=fixforward-quotation-service:ci
+          uid="$(docker run --rm --entrypoint id "$image" -u)"
+          test "$uid" != "0"
+          docker run --detach --name quotation-service-ci --network host \
+            --env SERVER_PORT=8085 \
+            --env DB_URL=jdbc:postgresql://127.0.0.1:5432/quotation_db \
+            --env DB_USERNAME=quotation_user \
+            --env DB_PASSWORD=quotation_ci_password \
+            --env DB_DRIVER=org.postgresql.Driver \
+            --env JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+            --env RABBITMQ_HOST="$QUOTATION_TEST_RABBITMQ_HOST" \
+            --env RABBITMQ_PORT="$QUOTATION_TEST_RABBITMQ_PORT" \
+            --env RABBITMQ_USERNAME="$QUOTATION_TEST_RABBITMQ_USERNAME" \
+            --env RABBITMQ_PASSWORD="$QUOTATION_TEST_RABBITMQ_PASSWORD" \
+            "$image"
+          healthy=false
+          for attempt in {1..45}; do
+            if curl --fail --silent http://127.0.0.1:8085/actuator/health >/dev/null; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != true ]; then
+            docker logs quotation-service-ci || true
+            exit 1
+          fi
+          docker inspect --format '{{.State.Status}}' quotation-service-ci | grep -qx running
+
       - name: Remove RabbitMQ
         if: always()
         shell: bash
         run: |
+          docker rm -f quotation-service-ci quotation-postgres-ci >/dev/null 2>&1 || true
           if docker ps -aq --filter "name=^/$QUOTATION_RABBIT_CONTAINER$" | grep -q .; then
             docker rm -f "$QUOTATION_RABBIT_CONTAINER"
           fi
