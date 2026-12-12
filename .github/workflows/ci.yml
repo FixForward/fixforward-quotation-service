@@ -18,8 +18,8 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # Use ephemeral writable storage so the unprivileged RabbitMQ user
-      # can create and read its Erlang cookie without an anonymous volume.
+      # Match the RabbitMQ image's unprivileged service account so it can
+      # create and read its Erlang cookie on ephemeral storage.
       - name: Start RabbitMQ
         shell: bash
         run: |
@@ -28,7 +28,7 @@ jobs:
           docker run --detach \
             --name "$QUOTATION_RABBIT_CONTAINER" \
             --publish 127.0.0.1::5672 \
-            --tmpfs /var/lib/rabbitmq:rw,exec,nosuid,size=256m,mode=1777 \
+            --tmpfs /var/lib/rabbitmq:rw,exec,nosuid,size=256m,uid=999,gid=999,mode=700 \
             --env RABBITMQ_DEFAULT_USER=k5test \
             --env RABBITMQ_DEFAULT_PASS=k5test \
             --env RABBITMQ_ERLANG_COOKIE=fixforward-quotation-ci-cookie \
