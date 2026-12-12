@@ -1,60 +1,83 @@
+
 name: CI
+
 on: [push, pull_request]
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     env:
       QUOTATION_RABBIT_CONTAINER: quotation-ci-${{ github.run_id }}-${{ github.run_attempt }}
       QUOTATION_RABBIT_VOLUME: quotation-ci-data-${{ github.run_id }}-${{ github.run_attempt }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
       - name: Start RabbitMQ
-        shell: powershell
+        shell: bash
         run: |
-          docker volume create $env:QUOTATION_RABBIT_VOLUME
-          if ($LASTEXITCODE -ne 0) { throw "Could not create RabbitMQ volume." }
-          docker run --rm --user 0:0 --volume "$($env:QUOTATION_RABBIT_VOLUME):/var/lib/rabbitmq" --entrypoint sh rabbitmq:4-management -c 'chown -R rabbitmq:rabbitmq /var/lib/rabbitmq && chmod 700 /var/lib/rabbitmq'
-          if ($LASTEXITCODE -ne 0) { throw "Could not initialize RabbitMQ volume permissions." }
-          docker run --detach --name $env:QUOTATION_RABBIT_CONTAINER --publish 127.0.0.1::5672 --volume "$($env:QUOTATION_RABBIT_VOLUME):/var/lib/rabbitmq" --env RABBITMQ_DEFAULT_USER=k5test --env RABBITMQ_DEFAULT_PASS=k5test rabbitmq:4-management
-          if ($LASTEXITCODE -ne 0) { throw "Could not start RabbitMQ." }
+          set -euo pipefail
 
-          Start-Sleep -Seconds 5
-          $ready = $false
-          for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            docker exec $env:QUOTATION_RABBIT_CONTAINER rabbitmq-diagnostics -q check_running
-            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
-            Start-Sleep -Seconds 2
-          }
-          if (-not $ready) {
-            docker logs $env:QUOTATION_RABBIT_CONTAINER
-            throw "RabbitMQ did not become ready."
-          }
+          docker volume create "$QUOTATION_RABBIT_VOLUME"
 
-          $publishedPort = docker port $env:QUOTATION_RABBIT_CONTAINER 5672/tcp
-          if ($LASTEXITCODE -ne 0) { throw "Could not determine RabbitMQ's published port." }
-          $port = ($publishedPort -split ':')[-1]
-          $envLines = @(
-            "QUOTATION_TEST_RABBITMQ_HOST=127.0.0.1",
-            "QUOTATION_TEST_RABBITMQ_PORT=$port",
-            "QUOTATION_TEST_RABBITMQ_USERNAME=k5test",
-            "QUOTATION_TEST_RABBITMQ_PASSWORD=k5test"
-          ) -join "`n"
-          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "$envLines`n", [System.Text.UTF8Encoding]::new($false))
+          docker run --rm \
+            --user 0:0 \
+            --volume "$QUOTATION_RABBIT_VOLUME:/var/lib/rabbitmq" \
+            --entrypoint sh \
+            rabbitmq:4-management \
+            -c 'chown -R rabbitmq:rabbitmq /var/lib/rabbitmq && chmod 700 /var/lib/rabbitmq'
+
+          docker run --detach \
+            --name "$QUOTATION_RABBIT_CONTAINER" \
+            --publish 127.0.0.1::5672 \
+            --volume "$QUOTATION_RABBIT_VOLUME:/var/lib/rabbitmq" \
+            --env RABBITMQ_DEFAULT_USER=k5test \
+            --env RABBITMQ_DEFAULT_PASS=k5test \
+            rabbitmq:4-management
+
+          ready=false
+          for attempt in {1..30}; do
+            if docker exec "$QUOTATION_RABBIT_CONTAINER" rabbitmq-diagnostics -q check_running; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$ready" != true ]; then
+            docker logs "$QUOTATION_RABBIT_CONTAINER"
+            echo "RabbitMQ did not become ready."
+            exit 1
+          fi
+
+          published_port=$(docker port "$QUOTATION_RABBIT_CONTAINER" 5672/tcp)
+          port="${published_port##*:}"
+
+          {
+            echo "QUOTATION_TEST_RABBITMQ_HOST=127.0.0.1"
+            echo "QUOTATION_TEST_RABBITMQ_PORT=$port"
+            echo "QUOTATION_TEST_RABBITMQ_USERNAME=k5test"
+            echo "QUOTATION_TEST_RABBITMQ_PASSWORD=k5test"
+          } >> "$GITHUB_ENV"
+
       - name: Verify
         run: mvn -B clean verify
+
       - name: Remove RabbitMQ
         if: always()
-        shell: powershell
+        shell: bash
         run: |
-          $container = docker ps -aq --filter "name=^/$env:QUOTATION_RABBIT_CONTAINER$"
-          if ($container) {
-            docker rm -f $env:QUOTATION_RABBIT_CONTAINER
-            if ($LASTEXITCODE -ne 0) { throw "Could not remove RabbitMQ container." }
-          }
-          docker volume inspect $env:QUOTATION_RABBIT_VOLUME 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            docker volume rm $env:QUOTATION_RABBIT_VOLUME
-            if ($LASTEXITCODE -ne 0) { throw "Could not remove RabbitMQ volume." }
-          }
+          if docker ps -aq --filter "name=^/${QUOTATION_RABBIT_CONTAINER}$" | grep -q .; then
+            docker rm -f "$QUOTATION_RABBIT_CONTAINER"
+          fi
+
+          if docker volume inspect "$QUOTATION_RABBIT_VOLUME" >/dev/null 2>&1; then
+            docker volume rm "$QUOTATION_RABBIT_VOLUME"
+          fi
