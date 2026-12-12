@@ -26,14 +26,16 @@ jobs:
           set -euo pipefail
 
           docker run --detach \
+            --user 0:0 \
             --name "$QUOTATION_RABBIT_CONTAINER" \
             --publish 127.0.0.1::5672 \
             --env RABBITMQ_DEFAULT_USER=k5test \
             --env RABBITMQ_DEFAULT_PASS=k5test \
+            --env RABBITMQ_ERLANG_COOKIE=fixforward-quotation-ci-cookie \
             rabbitmq:4-management
 
           ready=false
-          for attempt in {1..30}; do
+          for attempt in {1..45}; do
             if docker exec "$QUOTATION_RABBIT_CONTAINER" rabbitmq-diagnostics -q check_running; then
               ready=true
               break
@@ -42,7 +44,8 @@ jobs:
           done
 
           if [ "$ready" != true ]; then
-            docker logs "$QUOTATION_RABBIT_CONTAINER"
+            docker inspect "$QUOTATION_RABBIT_CONTAINER" --format '{{json .State}}' || true
+            docker logs "$QUOTATION_RABBIT_CONTAINER" || true
             echo "RabbitMQ did not become ready."
             exit 1
           fi
