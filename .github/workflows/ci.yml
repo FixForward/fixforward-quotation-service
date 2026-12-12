@@ -2,7 +2,7 @@ name: CI
 on: [push, pull_request]
 jobs:
   build:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: ubuntu-latest
     env:
       QUOTATION_RABBIT_CONTAINER: quotation-ci-${{ github.run_id }}-${{ github.run_attempt }}
       QUOTATION_RABBIT_VOLUME: quotation-ci-data-${{ github.run_id }}-${{ github.run_attempt }}
