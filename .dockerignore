@@ -1,5 +1,8 @@
-target/**
-!target/*.jar
 .git
-.m2
+.github
+.env
+.env.*
+!.env.example
+target/
+node_modules/
 *.log
